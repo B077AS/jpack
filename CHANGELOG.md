@@ -3,7 +3,7 @@
 All published versions of jpack, newest first. jpack is early software (version 0.x): APIs and file formats can still change
 between versions, and this file says when they do.
 
-## Unreleased
+## 0.2.0 - 2026-12-31
 
 ### Added
 - **Bridge mode**: `"bridge": {"command": "mcp", "args": ["--agent-start"]}` in `jpack.json` makes `MyApp.exe mcp` connect its standard input and
