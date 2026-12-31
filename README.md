@@ -120,7 +120,7 @@ JVM: not the jars, not the runtime, not the launcher.
 <plugin>
   <groupId>io.github.b077as</groupId>
   <artifactId>jpack-maven-plugin</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <executions>
     <execution>
       <goals><goal>package</goal></goals>
@@ -157,7 +157,7 @@ Wrap `image/<platform>/` in an installer (Inno Setup, WiX, a `.deb`...), or hand
 <dependency>
   <groupId>io.github.b077as</groupId>
   <artifactId>jpack-api</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
 </dependency>
 ```
 
@@ -362,7 +362,29 @@ app outlives the program that asked) and waits for the socket. No Java starts fo
 - `command` is a lowercase word of up to 32 letters, digits and `-`.
 - The variables agent clients set for themselves (`CLAUDE*`, `ANTHROPIC_*`, `OPENAI_*`, `MCP_*`) are not passed to the app.
 
-Jolt apps get the listening side from `jolt-mcp`.
+### Open the app for a tool call only (MCP)
+
+An AI client starts every server it knows as soon as it starts, whether or not the session ever needs it. To keep that from opening your app, say
+what goes over the bridge:
+
+```json
+{ "bridge": { "command": "mcp", "args": ["--agent-start"], "protocol": "mcp" } }
+```
+
+The bridge then reads the messages. While the app is closed it answers `initialize`, `ping` and `tools/list` itself, and only `tools/call` starts
+the app: the handshake is repeated to it, then the call. When the app closes, the bridge stays and the next call starts it again. A bridge that
+stays also keeps the stub's executable in use, so an installer of your own has to end `App.exe mcp` processes before it replaces the files.
+
+The answers come from `<socket>.mcp`, which the app writes while it listens and leaves behind:
+
+```json
+{ "protocolVersions": ["2025-11-25"], "initialize": { "capabilities": {}, "serverInfo": {} }, "tools": { "tools": [] } }
+```
+
+`initialize` is the app's result without `protocolVersion` (the bridge picks the client's if listed, else the last one), `tools` its `tools/list`
+result. Until the file exists the app is not started: the client is told to open it once.
+
+Jolt apps get the listening side, and this file, from `jolt-mcp` (0.6.1 or later for the file).
 
 ## Launcher patterns
 

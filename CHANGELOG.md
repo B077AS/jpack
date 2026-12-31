@@ -3,6 +3,16 @@
 All published versions of jpack, newest first. jpack is early software (version 0.x): APIs and file formats can still change
 between versions, and this file says when they do.
 
+## 0.2.1 - 2026-12-31
+
+### Added
+- **`"protocol": "mcp"` for a bridge**: an AI client starts its MCP servers when it starts itself, which opened the app every time. With this the
+  bridge answers the handshake and the list of tools while the app is closed, from a description the app leaves next to the socket
+  (`<socket>.mcp`), and **starts the app for a tool call only**. When the app closes the bridge stays, and the next call starts it again.
+  An app that has not written a description yet is not started either: the client is told to open it once. Without `protocol` the bridge
+  works as before.
+  **Needs a stub of this version**: an update from an older release replaces the stub, and the new one is used from the next start.
+
 ## 0.2.0 - 2026-12-31
 
 ### Added
