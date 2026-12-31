@@ -333,6 +333,7 @@ public class PackageMojo extends AbstractMojo {
             if (file.bridge != null) {
                 spec.bridgeCommand = file.bridge.command;
                 spec.bridgeArgs = file.bridge.args == null ? List.of() : file.bridge.args;
+                spec.bridgeProtocol = file.bridge.protocol;
             }
 
             if (launcherSettings != null) {

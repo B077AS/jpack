@@ -60,6 +60,7 @@ final class Lab implements AutoCloseable {
         boolean log = true;
         boolean updates = true;
         boolean bridge;
+        String bridgeProtocol;
         Path stub = Lab.stub();
 
         Recipe(String version) {
@@ -140,6 +141,12 @@ final class Lab implements AutoCloseable {
         Recipe withBridge() {
             bridge = true;
             return this;
+        }
+
+        /** A bridge that knows it carries MCP: only a tool call starts the app. */
+        Recipe withMcpBridge() {
+            bridgeProtocol = "mcp";
+            return withBridge();
         }
 
         Recipe stub(Path value) {
@@ -241,6 +248,7 @@ final class Lab implements AutoCloseable {
         if (recipe.bridge) {
             spec.bridgeCommand = "mcp";
             spec.bridgeArgs = List.of("--agent-start");
+            spec.bridgeProtocol = recipe.bridgeProtocol;
         }
         return new Packager().run(spec);
     }

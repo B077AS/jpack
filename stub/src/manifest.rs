@@ -124,6 +124,10 @@ pub struct Bridge {
     /// The arguments that entry gets then, so it can tell why it was started.
     #[serde(default)]
     pub args: Vec<String>,
+    /// What goes over the bridge, when the stub should understand it: `mcp` starts the app for a tool call only (see
+    /// `mcp.rs`). Without one the bytes are copied, and the app is started as soon as the bridge runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -372,7 +376,7 @@ mod tests {
     #[test]
     fn a_bridge_needs_a_plain_command_word_and_an_entry_that_exists() {
         let mut manifest = sample("1.0.0");
-        manifest.launch.bridge = Some(Bridge { command: "mcp".into(), entry: "app".into(), args: vec!["--agent-start".into()] });
+        manifest.launch.bridge = Some(Bridge { command: "mcp".into(), entry: "app".into(), args: vec!["--agent-start".into()], protocol: None });
         assert!(manifest.validate().is_ok());
         let round_trip = Manifest::parse(serde_json::to_string(&manifest).unwrap().as_bytes()).unwrap();
         assert_eq!(round_trip, manifest);
@@ -382,7 +386,7 @@ mod tests {
             manifest.launch.bridge.as_mut().unwrap().command = bad.into();
             assert!(manifest.validate().is_err(), "{bad}");
         }
-        manifest.launch.bridge = Some(Bridge { command: "mcp".into(), entry: "missing".into(), args: vec![] });
+        manifest.launch.bridge = Some(Bridge { command: "mcp".into(), entry: "missing".into(), args: vec![], protocol: None });
         assert!(manifest.validate().is_err());
     }
 

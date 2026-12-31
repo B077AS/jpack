@@ -20,6 +20,8 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The app the end-to-end tests install and update. It writes one line about itself to the file named by
@@ -51,6 +53,7 @@ public final class SampleApp {
                 System.exit(0);
             }
             case "serve" -> serveOneBridge(line);
+            case "mcp" -> serveMcp(line);
             case "refuse" -> {
                 // what an app with agents turned off does: leave word next to the socket and end
                 Path off = Path.of(System.getenv("JPACK_BRIDGE_SOCKET") + ".off");
@@ -141,6 +144,54 @@ public final class SampleApp {
                 Thread.sleep(50);
             }
             line.append(" served");
+        } finally {
+            Files.deleteIfExists(socket);
+        }
+    }
+
+    /**
+     * Stands for an app that is an MCP server: describes itself next to the socket, then answers clients until the test creates
+     * the gate file, or until a call asks it to quit (the user closing the window while a tool runs).
+     */
+    private static void serveMcp(StringBuilder line) throws Exception {
+        Path socket = Path.of(System.getenv("JPACK_BRIDGE_SOCKET"));
+        Path gate = Path.of(System.getenv("SAMPLE_GATE"));
+        Files.deleteIfExists(socket);
+        Files.deleteIfExists(Path.of(socket + ".off"));
+        Files.writeString(Path.of(socket + ".mcp"), "{\"protocolVersions\":[\"2025-11-25\"],"
+                + "\"initialize\":{\"serverInfo\":{\"name\":\"described\"}},\"tools\":{\"tools\":[{\"name\":\"described\"}]}}");
+        Pattern id = Pattern.compile("\"id\":(\\d+)");
+        Pattern method = Pattern.compile("\"method\":\"([^\"]+)\"");
+        try (ServerSocketChannel server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
+            server.bind(UnixDomainSocketAddress.of(socket));
+            server.configureBlocking(false);
+            write(line + " mcp socket=" + socket);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            while (!Files.exists(gate) && System.nanoTime() < deadline) {
+                SocketChannel client = server.accept();
+                if (client == null) {
+                    Thread.sleep(20);
+                    continue;
+                }
+                client.configureBlocking(true);
+                try (client; BufferedReader in = new BufferedReader(new InputStreamReader(Channels.newInputStream(client), StandardCharsets.UTF_8))) {
+                    for (String text = in.readLine(); text != null; text = in.readLine()) {
+                        Matcher called = method.matcher(text);
+                        write("got " + (called.find() ? called.group(1) : "?"));
+                        if (text.contains("quit")) {
+                            return;
+                        }
+                        Matcher number = id.matcher(text);
+                        if (number.find()) {
+                            ByteBuffer answer = ByteBuffer.wrap(("{\"jsonrpc\":\"2.0\",\"id\":" + number.group(1)
+                                    + ",\"result\":{\"from\":\"app\"}}\n").getBytes(StandardCharsets.UTF_8));
+                            while (answer.hasRemaining()) {
+                                client.write(answer);
+                            }
+                        }
+                    }
+                }
+            }
         } finally {
             Files.deleteIfExists(socket);
         }

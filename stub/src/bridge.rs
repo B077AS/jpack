@@ -1,7 +1,8 @@
 //! Bridge mode: `App.exe mcp` connects a program that speaks over standard input and output (an AI client talking MCP, an
 //! editor talking LSP) to the running app, which listens on a Unix socket.
 //!
-//! This run of the stub only copies bytes. It returns before anything an ordinary start does: it takes no install lock (a
+//! This run of the stub only copies bytes (unless the bridge's protocol is `mcp`, see `mcp.rs`, which also reads them so as
+//! to start the app only when a tool is called). It returns before anything an ordinary start does: it takes no install lock (a
 //! client's session lasts hours, and an update must still be swapped in), it applies no update, and it decides nothing about
 //! whether a new release is healthy. It never writes anything of its own to standard output.
 //!
@@ -29,7 +30,7 @@ pub const COMMAND_VARIABLE: &str = "JPACK_BRIDGE";
 /// How long an app that was just started is given to listen.
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long the app is given to answer what is left once the client has closed its side.
-const DRAIN: Duration = Duration::from_secs(3);
+pub(crate) const DRAIN: Duration = Duration::from_secs(3);
 /// A Unix socket's path must fit in about 100 bytes.
 const MAX_SOCKET_PATH: usize = 100;
 
@@ -37,6 +38,9 @@ const MAX_SOCKET_PATH: usize = 100;
 pub fn run(name: &str, root: &Path, program: &Path, app_image: Option<&Path>, bridge: &Bridge) -> i32 {
     let socket = socket_path(app_image.unwrap_or(root));
     let name = if name.is_empty() { "the app" } else { name };
+    if bridge.protocol.as_deref() == Some("mcp") {
+        return crate::mcp::run(name, &socket, program, bridge);
+    }
     let stream = match connect(&socket) {
         Ok(stream) => stream,
         Err(_) => match start_and_connect(name, &socket, program, bridge) {
@@ -102,7 +106,7 @@ fn turned_off(socket: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn start_and_connect(name: &str, socket: &Path, program: &Path, bridge: &Bridge) -> Result<Stream, String> {
+pub(crate) fn start_and_connect(name: &str, socket: &Path, program: &Path, bridge: &Bridge) -> Result<Stream, String> {
     let off = turned_off(socket);
     let refused = || format!("{name} does not accept this connection: turn it on in {name}'s settings, then connect again.");
     if off.exists() {
@@ -260,20 +264,20 @@ fn pump(stream: Stream) -> i32 {
 }
 
 #[cfg(unix)]
-type Stream = std::os::unix::net::UnixStream;
+pub(crate) type Stream = std::os::unix::net::UnixStream;
 
 #[cfg(unix)]
-fn connect(socket: &Path) -> std::io::Result<Stream> {
+pub(crate) fn connect(socket: &Path) -> std::io::Result<Stream> {
     std::os::unix::net::UnixStream::connect(socket)
 }
 
 /// Windows has Unix sockets, but Rust's standard library does not open them. Once connected, one is a socket like any other,
 /// so `TcpStream` reads, writes and shuts it down.
 #[cfg(windows)]
-type Stream = std::net::TcpStream;
+pub(crate) type Stream = std::net::TcpStream;
 
 #[cfg(windows)]
-fn connect(socket_file: &Path) -> std::io::Result<Stream> {
+pub(crate) fn connect(socket_file: &Path) -> std::io::Result<Stream> {
     use std::os::windows::io::{FromRawSocket, RawSocket};
 
     #[repr(C)]

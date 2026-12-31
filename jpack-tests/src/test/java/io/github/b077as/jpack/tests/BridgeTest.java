@@ -128,6 +128,81 @@ class BridgeTest {
         }
     }
 
+    private static final String INITIALIZE = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\"}}";
+    private static final String INITIALIZED = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}";
+
+    private static String request(int id, String method) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"" + method + "\"}";
+    }
+
+    private static void tell(Client client, String text) throws IOException {
+        client.in.write(text + "\n");
+        client.in.flush();
+    }
+
+    private static void has(String answer, String part) {
+        assertTrue(answer != null && answer.contains(part), "no " + part + " in " + answer);
+    }
+
+    private static long starts(Lab lab) throws IOException {
+        return lab.lines().stream().filter(line -> line.contains(" mcp socket=")).count(); // written once per start
+    }
+
+    @Test
+    void anMcpBridgeStartsTheAppForAToolCallOnlyAndStaysWhenItCloses() throws Exception {
+        // a folder of its own each time: the description the app leaves follows the install folder and outlives a run
+        try (Lab lab = new Lab("bridge-mcp-" + System.nanoTime())) {
+            lab.install(lab.build(new Lab.Recipe("1.0.0").behavior("mcp").withMcpBridge().withoutUpdates()));
+            Path gate = lab.dir.resolve("gate");
+            Map<String, String> env = Map.of("SAMPLE_GATE", gate.toString());
+
+            // never opened: there is nothing to answer with, and it is still not started
+            try (Client client = new Client(lab, env)) {
+                has(client.ask(INITIALIZE), "\"error\"");
+                assertEquals(0, starts(lab), lab.lines().toString());
+            }
+
+            // the user opens it once (and closes it: the gate is there)
+            Files.writeString(gate, "");
+            ProcessBuilder builder = lab.command(env);
+            lab.finish(builder.start(), builder);
+            Files.delete(gate);
+            String socket = lab.lines().stream().filter(line -> line.contains("socket=")).findFirst().orElseThrow();
+            Path description = Path.of(socket.substring(socket.indexOf("socket=") + 7).split(" ")[0] + ".mcp");
+
+            try (Client client = new Client(lab, env)) {
+                has(client.ask(INITIALIZE), "\"described\"");
+                tell(client, INITIALIZED);
+                has(client.ask(request(2, "ping")), "\"id\":2");
+                has(client.ask(request(3, "tools/list")), "\"described\"");
+                assertEquals(1, starts(lab), "listing the tools opens nothing: " + lab.lines());
+
+                has(client.ask(request(4, "tools/call")), "\"from\":\"app\"");
+                assertEquals(2, starts(lab), lab.lines().toString());
+                assertTrue(lab.lines().stream().anyMatch(line -> line.contains("args=--agent-start")), lab.lines().toString());
+                assertEquals(List.of("got initialize", "got notifications/initialized", "got tools/call"),
+                        lab.lines().stream().filter(line -> line.startsWith("got ")).toList(), "the handshake is repeated to it");
+
+                // the app closes in the middle of a call: the call is answered, the bridge stays, the next call opens it again
+                String lost = client.ask("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"quit\"}}");
+                has(lost, "\"isError\":true");
+                has(lost, "\"id\":5");
+                waitForLine(lab, "got tools/call");
+                has(client.ask(request(6, "tools/list")), "\"described\"");
+                has(client.ask(request(7, "tools/call")), "\"from\":\"app\"");
+                assertEquals(3, starts(lab), lab.lines().toString());
+
+                client.in.close();
+                assertEquals(null, client.line());
+                assertTrue(client.process.waitFor(30, TimeUnit.SECONDS));
+                assertEquals(0, client.process.exitValue());
+            } finally {
+                Files.writeString(gate, "");
+                Files.deleteIfExists(description);
+            }
+        }
+    }
+
     @Test
     void anAppThatTakesNoBridgesIsReportedAndNotStartedAgain() throws Exception {
         // a folder of its own each time: what the app leaves next to the socket outlives a run, and follows the install folder

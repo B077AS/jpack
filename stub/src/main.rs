@@ -27,6 +27,7 @@ mod layout;
 mod lock;
 mod log;
 mod manifest;
+mod mcp;
 mod update;
 
 use app::{App, Event, Program};

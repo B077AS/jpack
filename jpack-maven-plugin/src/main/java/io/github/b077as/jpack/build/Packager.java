@@ -47,7 +47,7 @@ public final class Packager {
      * The version the stub shows in its file properties: its own, not the app's, so that the stub part stays the same file
      * from release to release. Keep it equal to the version in {@code stub/Cargo.toml}.
      */
-    static final String STUB_VERSION = "0.2.0";
+    static final String STUB_VERSION = "0.2.1";
 
     private static final Pattern PART_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
 
@@ -141,6 +141,9 @@ public final class Packager {
             // the app itself, not a launcher before it: an agent is waiting for the answer
             bridge.put("entry", spec.entries.containsKey("app") ? "app" : spec.start);
             bridge.put("args", spec.bridgeArgs);
+            if (spec.bridgeProtocol != null) {
+                bridge.put("protocol", spec.bridgeProtocol);
+            }
             launch.put("bridge", bridge);
         }
         manifest.put("launch", launch);
@@ -360,6 +363,8 @@ public final class Packager {
         require(spec.start != null && spec.entries.containsKey(spec.start), "the start entry '" + spec.start + "' is not defined");
         require(spec.bridgeCommand == null || spec.bridgeCommand.matches("[a-z][a-z0-9-]{0,31}"),
                 "the bridge command must be a lower-case word, such as 'mcp': " + spec.bridgeCommand);
+        require(spec.bridgeProtocol == null || "mcp".equals(spec.bridgeProtocol),
+                "the bridge protocol can only be 'mcp', or left out: " + spec.bridgeProtocol);
         require("background".equals(spec.policy) || "manual".equals(spec.policy), "the policy must be 'background' or 'manual', not '" + spec.policy + "'");
         if (spec.updateUrl != null && !spec.updateUrl.isBlank()) {
             require(spec.updateUrl.startsWith("https://") || spec.updateUrl.startsWith("http://127.0.0.1") || spec.updateUrl.startsWith("http://localhost"),

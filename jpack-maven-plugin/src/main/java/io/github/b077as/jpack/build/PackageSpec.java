@@ -36,6 +36,12 @@ public final class PackageSpec {
     public String bridgeCommand;
     /** What the app is passed when the bridge finds it not running and starts it. */
     public java.util.List<String> bridgeArgs = java.util.List.of();
+    /**
+     * What goes over the bridge, when it should understand it: {@code mcp} makes it answer the handshake and the list of tools
+     * itself while the app is closed, and start the app for a tool call only. Null: bytes are copied, and the app is started
+     * as soon as the bridge runs.
+     */
+    public String bridgeProtocol;
 
     /**
      * Address of the folder the release files are served from, such as
