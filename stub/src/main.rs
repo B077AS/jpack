@@ -19,6 +19,7 @@ mod app;
 mod delta;
 mod apply;
 mod appimage;
+mod bridge;
 mod fsx;
 mod ipc;
 mod launch;
@@ -64,6 +65,18 @@ fn run() -> i32 {
     // Inside an AppImage the stub runs from a read-only mount: the AppImage file is what gets updated, and the log goes
     // to the user's state folder.
     let app_image: Option<PathBuf> = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|path| path.is_file());
+    // Bridge mode returns here, before anything an ordinary run does (see `bridge.rs`).
+    if let Some(first) = std::env::args_os().nth(1) {
+        let program = app_image.as_deref().unwrap_or(&exe);
+        if first == bridge::DETACH {
+            return bridge::detach(program, std::env::args_os().skip(2));
+        }
+        if let Ok(manifest) = apply::read(&layout.manifest()) {
+            if let Some(wanted) = manifest.launch.bridge.as_ref().filter(|bridge| first == bridge.command.as_str()) {
+                return bridge::run(&manifest.name, &layout.root, program, app_image.as_deref(), wanted);
+            }
+        }
+    }
     match &app_image {
         Some(path) => log::init(&appimage_log(path)),
         None => log::init(&layout.log()),
@@ -247,7 +260,11 @@ impl Starter<'_> {
             log!("'{entry_name}' could not be started: this version does not have it");
             return Err(126);
         };
-        let mut command = match launch::command(&self.layout.root, entry, self.extra) {
+        // The arguments a bridge started the app with say why it was started, which is true of the first program only: an
+        // app that restarts itself later must not think an agent started it.
+        let started_by_a_bridge = installed.launch.bridge.as_ref().is_some_and(|bridge| !bridge.args.is_empty() && self.extra.iter().eq(bridge.args.iter().map(OsString::from).collect::<Vec<_>>().iter()));
+        let extra = if started_by_a_bridge && self.ids.load(Ordering::SeqCst) > 0 { &[][..] } else { self.extra };
+        let mut command = match launch::command(&self.layout.root, entry, extra) {
             Ok(command) => command,
             Err(e) => {
                 log!("'{entry_name}' could not be started: {e}");
@@ -261,6 +278,16 @@ impl Starter<'_> {
         // In an AppImage, links and shortcuts must point at the AppImage file, not at the stub inside its mount.
         let program = self.app_image.unwrap_or(self.exe);
         command.env("JPACK_HOME", &self.layout.root).env("JPACK_EXE", program).env("JPACK_NAME", &installed.name).env("JPACK_VERSION", &installed.version).env("JPACK_ENTRY", entry_name);
+        if let Some(bridge) = &installed.launch.bridge {
+            // Where the app is to listen; the folder is made here so that it is the user's alone.
+            let socket = bridge::socket_path(self.app_image.unwrap_or(&self.layout.root));
+            if let Err(e) = bridge::prepare_folder(&socket) {
+                log!("the folder for the bridge's socket could not be made: {e}");
+            }
+            command.env(bridge::SOCKET_VARIABLE, socket).env(bridge::COMMAND_VARIABLE, &bridge.command);
+        } else {
+            command.env_remove(bridge::SOCKET_VARIABLE).env_remove(bridge::COMMAND_VARIABLE);
+        }
         let id = self.ids.fetch_add(1, Ordering::SeqCst) + 1;
         let started = Program { id, entry: entry_name.to_string() };
         if let Some(port) = self.port {

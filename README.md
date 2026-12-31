@@ -335,6 +335,7 @@ Jpack jpack = Jpack.connect();
 | `startNow(entry)` | Starts the entry now, next to this program (a launcher handing over). Completes with its process id, or empty when an update waits to be swapped in: then it starts after this program exits, as with `startAfterExit` |
 | `whenShown(entry)` | Completes when that program has called `notifyShown()`; fails when it exits before that |
 | `notifyShown()` | This program's window is on screen (call it after showing the window) |
+| `Jpack.bridgeCommand()` | The command another program starts to talk to this app (see [Bridge mode](#bridge-mode)); empty without one |
 | `close()` | Closes the connection (a running download goes on) |
 
 Failures are `JpackException`s with messages written to be shown or logged as they are (`"…answered 404"`, `"…does not match the
@@ -342,6 +343,26 @@ hash in the manifest"`, `"the install folder cannot be written to…"`).
 
 Listeners and future callbacks run on the connection's own thread: hop to your UI thread (`Platform.runLater` in JavaFX,
 `Application.dispatch` in Jolt, `SwingUtilities.invokeLater` in Swing) before touching a window.
+
+## Bridge mode
+
+Some programs talk to a tool by starting it and using its standard input and output: AI agents speaking the Model Context Protocol work like this.
+A desktop app is already running, so the installed stub can act as the pipe between the two:
+
+```json
+{ "bridge": { "command": "mcp", "args": ["--agent-start"] } }
+```
+
+`MyApp.exe mcp` then connects its input and output to the app's socket. When nothing listens there it starts the app with `args` (detached, so the
+app outlives the program that asked) and waits for the socket. No Java starts for the bridge itself.
+
+- The app listens on the Unix domain socket named by `JPACK_BRIDGE_SOCKET`, which the stub sets for every program it starts from an install with a
+  bridge. The path follows from the install folder.
+- To turn connections away, create `<socket>.off` next to it: the bridge then says so and starts nothing. Remove it when you listen again.
+- `command` is a lowercase word of up to 32 letters, digits and `-`.
+- The variables agent clients set for themselves (`CLAUDE*`, `ANTHROPIC_*`, `OPENAI_*`, `MCP_*`) are not passed to the app.
+
+Jolt apps get the listening side from `jolt-mcp`.
 
 ## Launcher patterns
 
@@ -505,6 +526,7 @@ Set by the stub for the program it starts:
 | `JPACK_NAME`, `JPACK_VERSION` | The installed app's name and version |
 | `JPACK_ENTRY` | The launch entry that was started |
 | `JPACK_PORT`, `JPACK_TOKEN` | The channel to the stub (used by `Jpack.connect()`) |
+| `JPACK_BRIDGE`, `JPACK_BRIDGE_SOCKET` | With a `bridge`: its command word, and the socket the app listens on |
 
 Read by the stub:
 
@@ -514,6 +536,7 @@ Read by the stub:
 | `JPACK_NO_DIALOG` | Windows: show no message box on a fatal error |
 | `JPACK_CHECK_DELAY_MS`, `JPACK_CHECK_INTERVAL_MS` | Timing of the `background` checks (default 5 s, then every `intervalHours`) |
 | `JPACK_START` | Start this entry instead of the manifest's start entry |
+| `JPACK_BRIDGE_TIMEOUT_MS` | How long a bridge waits for the app it started (default 60 s) |
 
 ## The manifest
 

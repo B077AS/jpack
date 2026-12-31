@@ -3,6 +3,15 @@
 All published versions of jpack, newest first. jpack is early software (version 0.x): APIs and file formats can still change
 between versions, and this file says when they do.
 
+## Unreleased
+
+### Added
+- **Bridge mode**: `"bridge": {"command": "mcp", "args": ["--agent-start"]}` in `jpack.json` makes `MyApp.exe mcp` connect its standard input and
+  output to the running app over a Unix domain socket, starting the app first when none is running. This is how an AI agent (an MCP client) talks
+  to a desktop app. No Java starts for the bridge itself. The app listens on `JPACK_BRIDGE_SOCKET`; a file `<socket>.off` next to it tells the
+  bridge not to start an app that would refuse. `Jpack.bridgeCommand()` gives the command to show the user.
+  **Needs a stub of this version**: an update from an older release replaces the stub, and the new one is used from the next start.
+
 ## 0.1.3 - 2026-11-16
 
 ### Added

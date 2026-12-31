@@ -330,6 +330,10 @@ public class PackageMojo extends AbstractMojo {
             }
             spec.entries.put("app", app);
             spec.start = "app";
+            if (file.bridge != null) {
+                spec.bridgeCommand = file.bridge.command;
+                spec.bridgeArgs = file.bridge.args == null ? List.of() : file.bridge.args;
+            }
 
             if (launcherSettings != null) {
                 Path folder = work.resolve("launcher");

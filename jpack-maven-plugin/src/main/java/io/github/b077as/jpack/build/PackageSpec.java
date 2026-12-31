@@ -30,6 +30,14 @@ public final class PackageSpec {
     public String start;
 
     /**
+     * Bridge mode: the word that, given to the installed program as its first argument, makes it connect standard input and
+     * output to the running app instead of starting it ({@code App.exe mcp}). Null: none.
+     */
+    public String bridgeCommand;
+    /** What the app is passed when the bridge finds it not running and starts it. */
+    public java.util.List<String> bridgeArgs = java.util.List.of();
+
+    /**
      * Address of the folder the release files are served from, such as
      * {@code https://github.com/owner/repo/releases/latest/download}. Without it the app is never updated.
      */

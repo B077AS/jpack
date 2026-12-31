@@ -135,6 +135,14 @@ public final class Packager {
         Map<String, Object> launch = new LinkedHashMap<>();
         launch.put("start", spec.start);
         launch.put("entries", entries);
+        if (spec.bridgeCommand != null) {
+            Map<String, Object> bridge = new LinkedHashMap<>();
+            bridge.put("command", spec.bridgeCommand);
+            // the app itself, not a launcher before it: an agent is waiting for the answer
+            bridge.put("entry", spec.entries.containsKey("app") ? "app" : spec.start);
+            bridge.put("args", spec.bridgeArgs);
+            launch.put("bridge", bridge);
+        }
         manifest.put("launch", launch);
 
         byte[] json = Json.writePretty(manifest).getBytes(StandardCharsets.UTF_8);
@@ -350,6 +358,8 @@ public final class Packager {
         require(spec.output != null, "an output folder is needed");
         require(spec.stub != null && Files.isRegularFile(spec.stub), "the stub was not found: " + spec.stub);
         require(spec.start != null && spec.entries.containsKey(spec.start), "the start entry '" + spec.start + "' is not defined");
+        require(spec.bridgeCommand == null || spec.bridgeCommand.matches("[a-z][a-z0-9-]{0,31}"),
+                "the bridge command must be a lower-case word, such as 'mcp': " + spec.bridgeCommand);
         require("background".equals(spec.policy) || "manual".equals(spec.policy), "the policy must be 'background' or 'manual', not '" + spec.policy + "'");
         if (spec.updateUrl != null && !spec.updateUrl.isBlank()) {
             require(spec.updateUrl.startsWith("https://") || spec.updateUrl.startsWith("http://127.0.0.1") || spec.updateUrl.startsWith("http://localhost"),

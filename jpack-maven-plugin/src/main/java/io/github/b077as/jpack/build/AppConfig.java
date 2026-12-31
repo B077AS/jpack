@@ -74,6 +74,8 @@ public final class AppConfig {
     public Boolean brandJava;
     public Branding branding;
     public LauncherSettings launcher;
+    /** Bridge mode: `App.exe <command>` connects standard input and output to the running app. */
+    public BridgeSettings bridge;
     public List<PartSettings> parts;
 
     /** The launcher: a program that runs before the app, shows the update and hands over to the app. */
@@ -88,6 +90,12 @@ public final class AppConfig {
         public Boolean console;
     }
 
+    /** `{"command": "mcp", "args": ["--agent-start"]}`: what is passed to the app when the bridge has to start it. */
+    public static final class BridgeSettings {
+        public String command;
+        public List<String> args;
+    }
+
     public static final class PartSettings {
         public String name;
         public String directory;
@@ -96,7 +104,8 @@ public final class AppConfig {
     private static final Set<String> TOP = Set.of("name", "version", "executable", "mainClass", "mainModule", "updateUrl", "policy",
             "intervalHours", "log", "jvmArgs", "args", "env", "console", "includeDependencies", "includeStub", "rawParts", "jar", "runtime", "modules",
             "addModules", "jmods", "jlinkOptions", "archive", "appImage", "appImageName", "brandJava", "branding", "launcher", "parts",
-            "systemJava", "start");
+            "systemJava", "start", "bridge");
+    private static final Set<String> BRIDGE = Set.of("command", "args");
     private static final Set<String> BRANDING = Set.of("icon", "description", "company", "copyright", "product");
     private static final Set<String> LAUNCHER = Set.of("jar", "dependency", "mainClass", "jvmArgs", "console");
     private static final Set<String> PART = Set.of("name", "directory");
@@ -176,6 +185,16 @@ public final class AppConfig {
             c.launcher.mainClass = in.string(l, "mainClass");
             c.launcher.jvmArgs = in.strings(l, "jvmArgs");
             c.launcher.console = in.bool(l, "console");
+        }
+        if (json.get("bridge") != null) {
+            Map<String, Object> bridge = in.object(json, "bridge");
+            in.known(bridge, BRIDGE, "bridge");
+            c.bridge = new BridgeSettings();
+            c.bridge.command = in.string(bridge, "command");
+            c.bridge.args = in.strings(bridge, "args");
+            if (c.bridge.command == null) {
+                throw new IllegalArgumentException("'bridge' needs a 'command'");
+            }
         }
         if (json.get("parts") != null) {
             if (!(json.get("parts") instanceof List)) {

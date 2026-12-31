@@ -109,6 +109,21 @@ pub struct Launch {
     /// The entry the stub starts first.
     pub start: String,
     pub entries: BTreeMap<String, Entry>,
+    /// Bridge mode: `App.exe <command>` connects standard input and output to the running app (see `bridge.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridge: Option<Bridge>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Bridge {
+    /// The first argument that means "be the bridge", such as `mcp`.
+    pub command: String,
+    /// The entry to start when the app is not running.
+    pub entry: String,
+    /// The arguments that entry gets then, so it can tell why it was started.
+    #[serde(default)]
+    pub args: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -201,6 +216,14 @@ impl Manifest {
         if !self.launch.entries.contains_key(&self.launch.start) {
             return Err(format!("the start entry '{}' is not defined", self.launch.start));
         }
+        if let Some(bridge) = &self.launch.bridge {
+            if !is_command_word(&bridge.command) {
+                return Err(format!("'{}' cannot be the bridge command: a lower-case word", bridge.command));
+            }
+            if !self.launch.entries.contains_key(&bridge.entry) {
+                return Err(format!("the bridge's entry '{}' is not defined", bridge.entry));
+            }
+        }
         for (name, entry) in &self.launch.entries {
             if entry.main_class.is_none() && entry.main_module.is_none() {
                 return Err(format!("entry '{name}' has neither a main class nor a main module"));
@@ -235,6 +258,11 @@ impl Manifest {
         hasher.update(serde_json::to_string(&self.launch).unwrap_or_default().as_bytes());
         hex(&hasher.finalize())
     }
+}
+
+/// A word that cannot be mistaken for an option, a file or a link.
+fn is_command_word(word: &str) -> bool {
+    word.starts_with(|c: char| c.is_ascii_lowercase()) && word.len() <= 32 && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 pub fn hex(bytes: &[u8]) -> String {
@@ -339,6 +367,23 @@ mod tests {
         assert!(entry.uses_system_java());
         assert!(manifest.validate().is_ok());
         assert!(!sample("1.0.0").launch.entries["app"].uses_system_java());
+    }
+
+    #[test]
+    fn a_bridge_needs_a_plain_command_word_and_an_entry_that_exists() {
+        let mut manifest = sample("1.0.0");
+        manifest.launch.bridge = Some(Bridge { command: "mcp".into(), entry: "app".into(), args: vec!["--agent-start".into()] });
+        assert!(manifest.validate().is_ok());
+        let round_trip = Manifest::parse(serde_json::to_string(&manifest).unwrap().as_bytes()).unwrap();
+        assert_eq!(round_trip, manifest);
+        assert!(!serde_json::to_string(&sample("1.0.0")).unwrap().contains("bridge"), "without one the manifest is as before");
+
+        for bad in ["", "--mcp", "MCP", "a b", "x.txt", "-v"] {
+            manifest.launch.bridge.as_mut().unwrap().command = bad.into();
+            assert!(manifest.validate().is_err(), "{bad}");
+        }
+        manifest.launch.bridge = Some(Bridge { command: "mcp".into(), entry: "missing".into(), args: vec![] });
+        assert!(manifest.validate().is_err());
     }
 
     #[test]

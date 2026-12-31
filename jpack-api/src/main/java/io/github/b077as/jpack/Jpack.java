@@ -126,6 +126,18 @@ public final class Jpack implements AutoCloseable {
     }
 
     /**
+     * The command that runs this installation's bridge, such as `[C:\...\App.exe, mcp]`: what to put in the settings of the
+     * program that is to talk to this app over standard input and output. Empty when the app was not started by a stub, or
+     * was packaged without a bridge. The bridge connects to the socket named by {@code JPACK_BRIDGE_SOCKET}, which the app
+     * is to listen on. Needs no connection.
+     */
+    public static Optional<List<String>> bridgeCommand() {
+        String program = System.getenv("JPACK_EXE");
+        String command = System.getenv("JPACK_BRIDGE");
+        return program == null || command == null ? Optional.empty() : Optional.of(List.of(program, command));
+    }
+
+    /**
      * Connects to the stub that started this program.
      *
      * @throws JpackException when this program was not started by a stub, or the stub does not answer

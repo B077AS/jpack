@@ -2,8 +2,16 @@ package sample;
 
 import io.github.b077as.jpack.Jpack;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.StandardProtocolFamily;
+import java.net.UnixDomainSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +49,13 @@ public final class SampleApp {
                     jpack.notifyShown().get(30, TimeUnit.SECONDS);
                 }
                 System.exit(0);
+            }
+            case "serve" -> serveOneBridge(line);
+            case "refuse" -> {
+                // what an app with agents turned off does: leave word next to the socket and end
+                Path off = Path.of(System.getenv("JPACK_BRIDGE_SOCKET") + ".off");
+                Files.writeString(off, "");
+                line.append(" refusing off=").append(off);
             }
             case "code7" -> code = 7;
             case "update" -> {
@@ -97,6 +112,37 @@ public final class SampleApp {
     static String resource(String name) throws IOException {
         try (InputStream in = SampleApp.class.getResourceAsStream(name)) {
             return in == null ? "?" : new String(in.readAllBytes(), StandardCharsets.UTF_8).trim();
+        }
+    }
+
+    /**
+     * Stands for an app with a bridge: listens where the stub says, echoes one client's lines, and then stays open until the
+     * test creates the gate file, like a window the user has not closed.
+     */
+    private static void serveOneBridge(StringBuilder line) throws Exception {
+        Path socket = Path.of(System.getenv("JPACK_BRIDGE_SOCKET"));
+        Files.deleteIfExists(socket);
+        Files.deleteIfExists(Path.of(socket + ".off"));
+        try (ServerSocketChannel server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
+            server.bind(UnixDomainSocketAddress.of(socket));
+            write(line + " serving bridge=" + System.getenv("JPACK_BRIDGE") + " socket=" + socket);
+            try (SocketChannel client = server.accept();
+                 BufferedReader in = new BufferedReader(new InputStreamReader(Channels.newInputStream(client), StandardCharsets.UTF_8))) {
+                for (String text = in.readLine(); text != null; text = in.readLine()) {
+                    ByteBuffer answer = ByteBuffer.wrap(("echo " + text + "\n").getBytes(StandardCharsets.UTF_8));
+                    while (answer.hasRemaining()) {
+                        client.write(answer);
+                    }
+                }
+            }
+            Path gate = Path.of(System.getenv("SAMPLE_GATE"));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            while (!Files.exists(gate) && System.nanoTime() < deadline) {
+                Thread.sleep(50);
+            }
+            line.append(" served");
+        } finally {
+            Files.deleteIfExists(socket);
         }
     }
 

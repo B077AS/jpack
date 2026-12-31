@@ -59,6 +59,7 @@ final class Lab implements AutoCloseable {
         String policy = "manual";
         boolean log = true;
         boolean updates = true;
+        boolean bridge;
         Path stub = Lab.stub();
 
         Recipe(String version) {
@@ -132,6 +133,12 @@ final class Lab implements AutoCloseable {
 
         Recipe withoutUpdates() {
             updates = false;
+            return this;
+        }
+
+        /** `App mcp` connects to the running app; started by it, the app gets `--agent-start`. */
+        Recipe withBridge() {
+            bridge = true;
             return this;
         }
 
@@ -230,6 +237,10 @@ final class Lab implements AutoCloseable {
             launcherEntry.mainClass = "sample.SampleLauncher";
             spec.entries.put("launcher", launcherEntry);
             spec.start = recipe.startApp ? "app" : "launcher";
+        }
+        if (recipe.bridge) {
+            spec.bridgeCommand = "mcp";
+            spec.bridgeArgs = List.of("--agent-start");
         }
         return new Packager().run(spec);
     }
