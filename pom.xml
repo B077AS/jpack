@@ -37,6 +37,7 @@
   <modules>
     <module>jpack-api</module>
     <module>jpack-maven-plugin</module>
+    <module>jpack-docs</module>
     <module>jpack-tests</module>
   </modules>
 
